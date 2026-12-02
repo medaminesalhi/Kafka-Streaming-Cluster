@@ -1,0 +1,43 @@
+- name: Preflight checks
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Prepare all Kafka nodes
+  hosts: kafka_cluster
+  become: true
+  strategy: linear
+  any_errors_fatal: true
+  roles:
+    - common
+    - java
+    - kafka_install
+
+- name: Establish ZooKeeper quorum on all nodes
+  hosts: kafka_cluster
+  become: true
+  strategy: linear
+  any_errors_fatal: true
+  roles:
+    - zookeeper
+
+- name: Start the distributed Kafka cluster
+  hosts: kafka_cluster
+  become: true
+  strategy: linear
+  any_errors_fatal: true
+  roles:
+    - kafka
+
+- name: Create and validate the assignment topic
+  hosts: jupyter_nodes
+  become: false
+  roles:
+    - kafka_topics
+
+- name: Deploy the notebook environment
+  hosts: jupyter_nodes
+  become: true
+  roles:
+    - jupyter
+
+- name: Final cluster checks
+  ansible.builtin.import_playbook: validate.yml

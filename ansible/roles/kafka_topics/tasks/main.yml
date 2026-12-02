@@ -1,0 +1,64 @@
+- name: Wait until all broker IDs are registered and reachable
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - '30'
+      - "{{ kafka_home }}/bin/kafka-broker-api-versions.sh"
+      - --bootstrap-server
+      - "{{ kafka_bootstrap_servers }}"
+  environment:
+    KAFKA_HEAP_OPTS: '-Xms128m -Xmx256m'
+  register: broker_api
+  changed_when: false
+  until: >-
+    broker_api.rc == 0 and (broker_api.stdout | regex_findall('(?m)^.*[(]id: [0-9]+ rack:.*[)] -> [(]') | length) == (groups['kafka_cluster'] | length)
+  retries: 15
+  delay: 5
+
+- name: List existing topics
+  ansible.builtin.command:
+    argv: ["{{ kafka_home }}/bin/kafka-topics.sh", --bootstrap-server, "{{ kafka_bootstrap_servers }}", --list]
+  environment:
+    KAFKA_HEAP_OPTS: '-Xms128m -Xmx256m'
+  register: topic_list
+  changed_when: false
+
+- name: Create INGTopic if missing
+  ansible.builtin.command:
+    argv:
+      - "{{ kafka_home }}/bin/kafka-topics.sh"
+      - --bootstrap-server
+      - "{{ kafka_bootstrap_servers }}"
+      - --create
+      - --if-not-exists
+      - --topic
+      - "{{ kafka_topic }}"
+      - --partitions
+      - "{{ kafka_partitions | string }}"
+      - --replication-factor
+      - "{{ kafka_replication_factor | string }}"
+      - --config
+      - "min.insync.replicas={{ kafka_min_isr }}"
+  environment:
+    KAFKA_HEAP_OPTS: '-Xms128m -Xmx256m'
+  when: kafka_topic not in topic_list.stdout_lines
+
+- name: Wait until all topic partitions have full ISR
+  ansible.builtin.command:
+    argv: ["{{ kafka_home }}/bin/kafka-topics.sh", --bootstrap-server, "{{ kafka_bootstrap_servers }}", --describe, --topic, "{{ kafka_topic }}"]
+  environment:
+    KAFKA_HEAP_OPTS: '-Xms128m -Xmx256m'
+  register: topic_info
+  changed_when: false
+  until: >-
+    topic_info.rc == 0 and
+    ('PartitionCount: ' ~ kafka_partitions) in topic_info.stdout and
+    ('ReplicationFactor: ' ~ kafka_replication_factor) in topic_info.stdout and
+    ('min.insync.replicas=' ~ kafka_min_isr) in topic_info.stdout and
+    (topic_info.stdout | regex_findall('(?m)Isr: [0-9]+(?:,[0-9]+){' ~ ((kafka_replication_factor | int) - 1) ~ '}(?=[ \t\r\n]|$)') | length) == (kafka_partitions | int)
+  retries: 12
+  delay: 5
+
+- name: Display topic metadata
+  ansible.builtin.debug:
+    var: topic_info.stdout_lines

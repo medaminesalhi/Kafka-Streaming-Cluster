@@ -1,0 +1,28 @@
+- name: Validate the lab inventory and operating systems
+  hosts: kafka_cluster
+  gather_facts: true
+  any_errors_fatal: true
+  tasks:
+    - name: Verify supported lab assumptions
+      ansible.builtin.assert:
+        that:
+          - groups['kafka_cluster'] | length == 3
+          - groups['jupyter_nodes'] | length == 1
+          - groups['jupyter_nodes'][0] in groups['kafka_cluster']
+          - (groups['kafka_cluster'] | map('extract', hostvars, 'kafka_broker_id') | unique | list | length) == 3
+          - (groups['kafka_cluster'] | map('extract', hostvars, 'ansible_host') | unique | list | length) == 3
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version == '22.04'
+          - ansible_host in ansible_all_ipv4_addresses
+          - ansible_memtotal_mb >= 1700
+          - kafka_replication_factor | int == 3
+          - kafka_min_isr | int == 2
+          - kafka_partitions | int == 3
+          - ansible_user == jupyter_user
+        fail_msg: This package targets the agreed Ubuntu 22.04 three-node Vagrant lab; inspect inventory and VM settings.
+    - name: Verify passwordless sudo
+      become: true
+      ansible.builtin.command: id -u
+      register: sudo_id
+      changed_when: false
+      failed_when: sudo_id.stdout != '0'

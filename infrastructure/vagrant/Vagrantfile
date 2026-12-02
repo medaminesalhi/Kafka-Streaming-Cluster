@@ -1,0 +1,67 @@
+
+Vagrant.configure("2") do |config|
+
+  config.vm.box = "ubuntu/jammy64"
+  config.vm.box_check_update = false
+
+  # Disable the default shared folder
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  # Cluster nodes
+  nodes = [
+    {
+      name: "kafka-1",
+      ip: "192.168.56.31",
+      memory: 3072,
+      cpus: 2
+    },
+    {
+      name: "kafka-2",
+      ip: "192.168.56.32",
+      memory: 2048,
+      cpus: 2
+    },
+    {
+      name: "kafka-3",
+      ip: "192.168.56.33",
+      memory: 2048,
+      cpus: 2
+    }
+  ]
+
+  nodes.each do |node|
+
+    config.vm.define node[:name] do |machine|
+
+      machine.vm.hostname = node[:name]
+
+      machine.vm.network "private_network",
+        ip: node[:ip]
+
+      machine.vm.provider "virtualbox" do |vb|
+        vb.name = node[:name]
+        vb.memory = node[:memory]
+        vb.cpus = node[:cpus]
+        vb.gui = false
+      end
+
+      # Configure hostname resolution
+      machine.vm.provision "shell", inline: <<-SHELL
+        sed -i '/# BEGIN KAFKA CLUSTER/,/# END KAFKA CLUSTER/d' /etc/hosts
+
+        cat >> /etc/hosts <<'EOF'
+
+# BEGIN KAFKA CLUSTER
+192.168.56.31 kafka-1
+192.168.56.32 kafka-2
+192.168.56.33 kafka-3
+# END KAFKA CLUSTER
+EOF
+
+      SHELL
+
+    end
+
+  end
+
+end

@@ -1,0 +1,18 @@
+[Unit]
+Description=Jupyter Notebook for Kafka streaming
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ jupyter_user }}
+WorkingDirectory={{ jupyter_home }}
+Environment="HOME=/home/{{ jupyter_user }}"
+Environment="KAFKA_BOOTSTRAP_SERVERS={{ kafka_bootstrap_servers }}"
+Environment="KAFKA_TOPIC={{ kafka_topic }}"
+ExecStart={{ jupyter_venv }}/bin/jupyter notebook --no-browser --ip=127.0.0.1 --port={{ jupyter_port }} --ServerApp.port_retries=0 --ServerApp.root_dir={{ jupyter_home }}/notebooks
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,70 @@
+- name: Install Python virtual environment support
+  ansible.builtin.apt:
+    name: [python3-venv, python3-pip]
+    state: present
+    lock_timeout: 120
+
+- name: Create Jupyter project directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ jupyter_user }}"
+    group: "{{ jupyter_user }}"
+    mode: '0750'
+  loop:
+    - "{{ jupyter_home }}"
+    - "{{ jupyter_home }}/notebooks"
+
+- name: Copy pinned application dependencies
+  ansible.builtin.copy:
+    src: requirements.txt
+    dest: "{{ jupyter_home }}/requirements.txt"
+    owner: "{{ jupyter_user }}"
+    group: "{{ jupyter_user }}"
+    mode: '0644'
+
+- name: Create Python venv as its owner
+  ansible.builtin.command:
+    argv: [python3, -m, venv, "{{ jupyter_venv }}"]
+    creates: "{{ jupyter_venv }}/bin/python"
+  become: false
+
+- name: Install Python dependencies in the isolated environment
+  ansible.builtin.pip:
+    requirements: "{{ jupyter_home }}/requirements.txt"
+    executable: "{{ jupyter_venv }}/bin/pip"
+    extra_args: --disable-pip-version-check --timeout 90 --retries 5
+  become: false
+  notify: Restart Jupyter
+
+- name: Deploy the streaming notebook without overwriting student edits
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../notebooks/kafka_streaming.ipynb"
+    dest: "{{ jupyter_home }}/notebooks/kafka_streaming.ipynb"
+    owner: "{{ jupyter_user }}"
+    group: "{{ jupyter_user }}"
+    mode: '0644'
+    force: false
+
+- name: Install Jupyter systemd unit
+  ansible.builtin.template:
+    src: jupyter.service.j2
+    dest: /etc/systemd/system/jupyter.service
+    mode: '0644'
+  notify: Restart Jupyter
+
+- name: Enable and start Jupyter
+  ansible.builtin.systemd:
+    name: jupyter
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Apply pending Jupyter changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for local Jupyter HTTP listener
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ jupyter_port }}"
+    timeout: 120

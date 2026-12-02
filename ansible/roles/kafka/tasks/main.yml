@@ -1,0 +1,31 @@
+- name: Render broker configuration
+  ansible.builtin.template:
+    src: server.properties.j2
+    dest: "{{ kafka_config_dir }}/server.properties"
+    owner: root
+    group: "{{ kafka_group }}"
+    mode: '0640'
+  notify: Restart Kafka
+
+- name: Install Kafka systemd unit
+  ansible.builtin.template:
+    src: kafka.service.j2
+    dest: /etc/systemd/system/kafka.service
+    mode: '0644'
+  notify: Restart Kafka
+
+- name: Enable and start Kafka broker
+  ansible.builtin.systemd:
+    name: kafka
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Apply pending broker configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for broker TCP listener
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host }}"
+    port: "{{ kafka_port }}"
+    timeout: 150

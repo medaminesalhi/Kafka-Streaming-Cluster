@@ -1,0 +1,19 @@
+[Unit]
+Description=Apache ZooKeeper ensemble member
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ kafka_user }}
+Group={{ kafka_group }}
+Environment="KAFKA_HEAP_OPTS={{ zookeeper_heap }}"
+Environment="LOG_DIR=/var/log/kafka"
+ExecStart={{ kafka_home }}/bin/zookeeper-server-start.sh {{ kafka_config_dir }}/zookeeper.properties
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

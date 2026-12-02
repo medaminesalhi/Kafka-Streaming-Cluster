@@ -1,0 +1,22 @@
+# Managed by Ansible. ZooKeeper mode (not KRaft).
+broker.id={{ kafka_broker_id }}
+listeners=PLAINTEXT://{{ ansible_host }}:{{ kafka_port }}
+advertised.listeners=PLAINTEXT://{{ ansible_host }}:{{ kafka_port }}
+listener.security.protocol.map=PLAINTEXT:PLAINTEXT
+inter.broker.listener.name=PLAINTEXT
+zookeeper.connect={{ zookeeper_connect }}
+zookeeper.connection.timeout.ms=18000
+log.dirs={{ kafka_data_dir }}
+num.partitions={{ kafka_partitions }}
+default.replication.factor={{ kafka_replication_factor }}
+min.insync.replicas={{ kafka_min_isr }}
+offsets.topic.replication.factor={{ kafka_replication_factor }}
+transaction.state.log.replication.factor={{ kafka_replication_factor }}
+transaction.state.log.min.isr={{ kafka_min_isr }}
+unclean.leader.election.enable=false
+auto.create.topics.enable=false
+log.retention.hours={{ kafka_retention_hours }}
+log.retention.check.interval.ms=300000
+num.network.threads=3
+num.io.threads=4
+group.initial.rebalance.delay.ms=0

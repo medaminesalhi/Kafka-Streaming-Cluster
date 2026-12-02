@@ -1,0 +1,22 @@
+- name: Refresh apt cache and install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - tar
+      - gzip
+      - python3
+      - netcat-openbsd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 120
+
+- name: Configure cluster hostname resolution
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: '# {mark} KAFKA CLUSTER'
+    block: |-
+      {% for node in groups['kafka_cluster'] %}
+      {{ hostvars[node].ansible_host }} {{ node }}
+      {% endfor %}

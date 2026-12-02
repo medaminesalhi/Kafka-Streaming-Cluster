@@ -1,0 +1,5 @@
+- name: Restart Jupyter
+  ansible.builtin.systemd:
+    name: jupyter
+    daemon_reload: true
+    state: restarted

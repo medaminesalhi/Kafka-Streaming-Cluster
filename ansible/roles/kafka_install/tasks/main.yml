@@ -1,0 +1,60 @@
+- name: Create Kafka system group
+  ansible.builtin.group:
+    name: "{{ kafka_group }}"
+    system: true
+
+- name: Create unprivileged Kafka service user
+  ansible.builtin.user:
+    name: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create data and config directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ kafka_group }}"
+    mode: '0750'
+  loop:
+    - {path: "{{ kafka_data_dir }}", owner: "{{ kafka_user }}"}
+    - {path: "{{ zookeeper_data_dir }}", owner: "{{ kafka_user }}"}
+    - {path: "{{ kafka_config_dir }}", owner: root}
+    - {path: /var/log/kafka, owner: "{{ kafka_user }}"}
+
+- name: Download and verify Kafka archive
+  ansible.builtin.get_url:
+    url: "{{ kafka_download_url }}"
+    dest: "/var/cache/{{ kafka_archive }}"
+    checksum: "{{ kafka_checksum }}"
+    mode: '0644'
+    timeout: 120
+  register: kafka_download
+  until: kafka_download is succeeded
+  retries: 3
+  delay: 5
+
+- name: Extract Kafka binary distribution
+  ansible.builtin.unarchive:
+    src: "/var/cache/{{ kafka_archive }}"
+    dest: /opt
+    remote_src: true
+    creates: "{{ kafka_release_dir }}/bin/kafka-server-start.sh"
+    owner: root
+    group: root
+
+- name: Create stable Kafka installation link
+  ansible.builtin.file:
+    src: "{{ kafka_release_dir }}"
+    dest: "{{ kafka_home }}"
+    state: link
+
+- name: Create default CLI log directory
+  ansible.builtin.file:
+    path: "{{ kafka_release_dir }}/logs"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'

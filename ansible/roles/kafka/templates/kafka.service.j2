@@ -1,0 +1,19 @@
+[Unit]
+Description=Apache Kafka broker (ZooKeeper mode)
+Wants=network-online.target zookeeper.service
+After=network-online.target zookeeper.service
+
+[Service]
+Type=simple
+User={{ kafka_user }}
+Group={{ kafka_group }}
+Environment="KAFKA_HEAP_OPTS={{ kafka_heap }}"
+Environment="LOG_DIR=/var/log/kafka"
+ExecStart={{ kafka_home }}/bin/kafka-server-start.sh {{ kafka_config_dir }}/server.properties
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=90
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

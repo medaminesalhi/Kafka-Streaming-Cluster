@@ -1,0 +1,55 @@
+- name: Assign unique ZooKeeper member ID
+  ansible.builtin.copy:
+    content: |
+      {{ kafka_broker_id }}
+    dest: "{{ zookeeper_data_dir }}/myid"
+    owner: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    mode: '0640'
+  notify: Restart ZooKeeper
+
+- name: Render ZooKeeper ensemble configuration
+  ansible.builtin.template:
+    src: zookeeper.properties.j2
+    dest: "{{ kafka_config_dir }}/zookeeper.properties"
+    owner: root
+    group: "{{ kafka_group }}"
+    mode: '0640'
+  notify: Restart ZooKeeper
+
+- name: Install ZooKeeper systemd unit
+  ansible.builtin.template:
+    src: zookeeper.service.j2
+    dest: /etc/systemd/system/zookeeper.service
+    mode: '0644'
+  notify: Restart ZooKeeper
+
+- name: Enable and start ZooKeeper on all nodes
+  ansible.builtin.systemd:
+    name: zookeeper
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Apply pending ZooKeeper configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for a voting ZooKeeper member (not just an open TCP port)
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - |
+        import socket, sys
+        with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5) as s:
+            s.sendall(b'srvr')
+            response = s.makefile('rb').read().decode()
+        print(response)
+        sys.exit(0 if ('Mode: leader' in response or 'Mode: follower' in response) else 1)
+      - "{{ ansible_host }}"
+      - "{{ zookeeper_port | string }}"
+  register: zk_ready
+  changed_when: false
+  until: zk_ready.rc == 0
+  retries: 30
+  delay: 4

@@ -1,0 +1,5 @@
+- name: Create and verify the assignment topic
+  hosts: jupyter_nodes
+  gather_facts: false
+  roles:
+    - kafka_topics

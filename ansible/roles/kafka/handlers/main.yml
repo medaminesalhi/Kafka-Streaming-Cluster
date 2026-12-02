@@ -1,0 +1,5 @@
+- name: Restart Kafka
+  ansible.builtin.systemd:
+    name: kafka
+    daemon_reload: true
+    state: restarted

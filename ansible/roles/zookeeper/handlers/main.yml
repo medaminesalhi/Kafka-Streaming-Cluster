@@ -1,0 +1,5 @@
+- name: Restart ZooKeeper
+  ansible.builtin.systemd:
+    name: zookeeper
+    daemon_reload: true
+    state: restarted

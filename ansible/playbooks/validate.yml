@@ -1,0 +1,74 @@
+- name: Validate all Kafka and ZooKeeper services
+  hosts: kafka_cluster
+  gather_facts: false
+  tasks:
+    - name: Check systemd services are active
+      ansible.builtin.command: "systemctl is-active {{ item }}"
+      loop: [zookeeper, kafka]
+      changed_when: false
+    - name: Check ZooKeeper role
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import socket,sys
+            with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5) as s:
+                s.sendall(b'srvr')
+                print(s.makefile('rb').read().decode())
+          - "{{ ansible_host }}"
+          - "{{ zookeeper_port | string }}"
+      register: zk_status
+      changed_when: false
+      failed_when: >-
+        zk_status.rc != 0 or ('Mode: leader' not in zk_status.stdout and 'Mode: follower' not in zk_status.stdout)
+    - name: Display ZooKeeper mode
+      ansible.builtin.debug:
+        msg: "{{ zk_status.stdout_lines | select('match', '^Mode:') | list }}"
+    - name: Verify broker listener
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ kafka_port }}"
+        timeout: 10
+    - name: Verify installed Kafka version
+      ansible.builtin.command: "{{ kafka_home }}/bin/kafka-topics.sh --version"
+      environment:
+        KAFKA_HEAP_OPTS: '-Xms128m -Xmx256m'
+      register: version_result
+      changed_when: false
+      failed_when: version_result.rc != 0 or kafka_version not in version_result.stdout
+
+- name: Verify assignment topic and notebook service
+  hosts: jupyter_nodes
+  gather_facts: false
+  tasks:
+    - name: Read topic metadata without modifying it
+      ansible.builtin.command:
+        argv: ["{{ kafka_home }}/bin/kafka-topics.sh", --bootstrap-server, "{{ kafka_bootstrap_servers }}", --describe, --topic, "{{ kafka_topic }}"]
+      environment:
+        KAFKA_HEAP_OPTS: '-Xms128m -Xmx256m'
+      register: describe_topic
+      changed_when: false
+    - name: Assert topic shape and full replication
+      ansible.builtin.assert:
+        that:
+          - "('PartitionCount: ' ~ kafka_partitions) in describe_topic.stdout"
+          - "('ReplicationFactor: ' ~ kafka_replication_factor) in describe_topic.stdout"
+          - "('min.insync.replicas=' ~ kafka_min_isr) in describe_topic.stdout"
+          - >-
+            (describe_topic.stdout | regex_findall('(?m)Isr: [0-9]+(?:,[0-9]+){' ~ ((kafka_replication_factor | int) - 1) ~ '}(?=[ \t\r\n]|$)') | length) == (kafka_partitions | int)
+    - name: Display topic metadata
+      ansible.builtin.debug:
+        var: describe_topic.stdout_lines
+    - name: Verify Jupyter is active
+      ansible.builtin.command: systemctl is-active jupyter
+      changed_when: false
+    - name: Check local Jupyter listener
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ jupyter_port }}"
+        timeout: 10
+    - name: Verify Python imports
+      ansible.builtin.command:
+        argv: ["{{ jupyter_venv }}/bin/python", -c, 'import notebook, confluent_kafka, matplotlib; print("Python dependencies OK")']
+      changed_when: false
